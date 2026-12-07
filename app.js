@@ -2,7 +2,7 @@ const API='https://cmagbvgpesycjxoyrcgk.supabase.co';
 const KEY='sb_publishable_xKh8amZdF6L2V2tUVImpTg_pvXZMMNc';
 const dialog=document.querySelector('#list-dialog'), createForm=document.querySelector('#create-form'), wishForm=document.querySelector('#wish-form'), wishesEl=document.querySelector('#wishes'), shareResult=document.querySelector('#share-result');
 let list=null,owner=null,guest=false,example=false;
-async function rpc(name,args){const r=await fetch(`${API}/rest/v1/rpc/${name}`,{method:'POST',headers:{apikey:KEY,Authorization:`Bearer ${KEY}`,'Content-Type':'application/json'},body:JSON.stringify(args)});if(!r.ok)throw new Error('Не удалось обратиться к базе. Убедитесь, что SQL настройки выполнен в Supabase.');return r.json()}
+async function rpc(name,args){const r=await fetch(`${API}/rest/v1/rpc/${name}`,{method:'POST',headers:{apikey:KEY,Authorization:`Bearer ${KEY}`,'Content-Type':'application/json'},body:JSON.stringify(args)});if(!r.ok)throw new Error('Не удалось обратиться к базе. Убедитесь, что SQL настройки выполнен в Supabase.');const text=await r.text();return text?JSON.parse(text):null}
 function error(e){shareResult.textContent=e.message||'Произошла ошибка. Попробуйте ещё раз.'}
 function key(){const b=crypto.getRandomValues(new Uint8Array(32));return Array.from(b,x=>x.toString(16).padStart(2,'0')).join('')}
 async function refresh(){list=await rpc('wishes_get',{p_id:list.id});if(!list)throw new Error('Список не найден');render()}
