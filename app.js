@@ -1,34 +1,20 @@
-const dialog=document.querySelector('#list-dialog');
-const createForm=document.querySelector('#create-form');
-const wishForm=document.querySelector('#wish-form');
-const wishesEl=document.querySelector('#wishes');
-const shareButton=document.querySelector('#copy-list');
-const shareResult=document.querySelector('#share-result');
-let list, guest=false, example=false;
-function save(){if(!guest&&!example)localStorage.setItem('wishes-list',JSON.stringify(list));}
-function render(){
- document.querySelector('#list-title').textContent=`Хотелки ${list.name}`;
- document.querySelector('#list-subtitle').textContent=[list.occasion,list.date,guest?'список друга':''].filter(Boolean).join(' · ');
- wishForm.hidden=guest;
- shareResult.textContent=guest?'Это снимок списка. Чтобы уточнить подарок, свяжись с владельцем.':'';
- wishesEl.replaceChildren();
- if(!list.wishes.length){const p=document.createElement('p');p.className='local-note';p.textContent='Пока здесь пусто ✨';wishesEl.append(p);}
- list.wishes.forEach((wish,index)=>{
-  const row=document.createElement('div');row.className='wish-item';
-  let link;try{const u=new URL(wish.link);if(['http:','https:'].includes(u.protocol))link=u.href}catch{}
-  const name=document.createElement(link?'a':'span');name.textContent=wish.name;
-  if(link){name.href=link;name.target='_blank';name.rel='noopener noreferrer';}
-  row.append(name);
-  if(!guest){const remove=document.createElement('button');remove.type='button';remove.setAttribute('aria-label','Удалить желание');remove.textContent='×';remove.onclick=()=>{list.wishes.splice(index,1);save();render()};row.append(remove)}
-  wishesEl.append(row);
- });
-}
-createForm.addEventListener('submit',e=>{e.preventDefault();const data=new FormData(createForm);list={name:data.get('name').trim(),occasion:data.get('occasion'),date:data.get('date'),wishes:[]};if(!list.name)return;guest=false;example=false;save();render();dialog.showModal()});
-wishForm.addEventListener('submit',e=>{e.preventDefault();const data=new FormData(wishForm);const name=data.get('wish').trim();if(!name)return;list.wishes.push({name,link:data.get('link').trim()});save();wishForm.reset();render()});
+const API='https://cmagbvgpesycjxoyrcgk.supabase.co';
+const KEY='sb_publishable_xKh8amZdF6L2V2tUVImpTg_pvXZMMNc';
+const dialog=document.querySelector('#list-dialog'), createForm=document.querySelector('#create-form'), wishForm=document.querySelector('#wish-form'), wishesEl=document.querySelector('#wishes'), shareResult=document.querySelector('#share-result');
+let list=null,owner=null,guest=false,example=false;
+async function rpc(name,args){const r=await fetch(`${API}/rest/v1/rpc/${name}`,{method:'POST',headers:{apikey:KEY,Authorization:`Bearer ${KEY}`,'Content-Type':'application/json'},body:JSON.stringify(args)});if(!r.ok)throw new Error('Не удалось обратиться к базе. Убедитесь, что SQL настройки выполнен в Supabase.');return r.json()}
+function error(e){shareResult.textContent=e.message||'Произошла ошибка. Попробуйте ещё раз.'}
+function key(){const b=crypto.getRandomValues(new Uint8Array(32));return Array.from(b,x=>x.toString(16).padStart(2,'0')).join('')}
+async function refresh(){list=await rpc('wishes_get',{p_id:list.id});if(!list)throw new Error('Список не найден');render()}
+function render(){document.querySelector('#list-title').textContent=`Хотелки ${list.name}`;document.querySelector('#list-subtitle').textContent=[list.occasion,list.date,guest?'список друга':''].filter(Boolean).join(' · ');wishForm.hidden=guest;document.querySelector('#copy-owner').hidden=guest||example;wishesEl.replaceChildren();if(!list.wishes.length){const p=document.createElement('p');p.className='local-note';p.textContent='Пока здесь пусто ✨';wishesEl.append(p)}list.wishes.forEach(w=>{const row=document.createElement('div');row.className='wish-item';let url;try{const u=new URL(w.link);if(['http:','https:'].includes(u.protocol))url=u.href}catch{}const title=document.createElement(url?'a':'span');title.textContent=w.name;if(url){title.href=url;title.target='_blank';title.rel='noopener noreferrer'}row.append(title);if(guest){const b=document.createElement('button');b.type='button';b.className='reserve';b.textContent=w.reserved?'Забронировано':'Подарю';b.disabled=w.reserved||example;b.onclick=async()=>{b.disabled=true;try{const ok=await rpc('wishes_reserve',{p_id:list.id,p_item:w.id});await refresh();shareResult.textContent=ok?'Подарок забронирован.':'Этот подарок уже забронирован.'}catch(e){error(e);b.disabled=false}};row.append(b)}else if(!example){const b=document.createElement('button');b.type='button';b.textContent='×';b.setAttribute('aria-label','Удалить желание');b.onclick=async()=>{try{await rpc('wishes_remove',{p_id:list.id,p_owner:owner,p_item:w.id});await refresh()}catch(e){error(e)}};row.append(b)}wishesEl.append(row)})}
+createForm.addEventListener('submit',async e=>{e.preventDefault();const data=new FormData(createForm),name=data.get('name').trim();if(!name)return;const btn=createForm.querySelector('button');btn.disabled=true;try{owner=key();const id=await rpc('wishes_create',{p_name:name,p_occasion:data.get('occasion'),p_date:data.get('date'),p_owner:owner});localStorage.setItem('wishes-owner',JSON.stringify({id,owner}));list={id};guest=false;example=false;await refresh();shareResult.textContent='Сохраните ссылку для редактирования: она даёт полный доступ к списку.';dialog.showModal()}catch(err){alert(err.message)}finally{btn.disabled=false}});
+wishForm.addEventListener('submit',async e=>{e.preventDefault();const d=new FormData(wishForm),title=d.get('wish').trim();if(!title)return;try{await rpc('wishes_add',{p_id:list.id,p_owner:owner,p_title:title,p_link:d.get('link').trim()});wishForm.reset();await refresh()}catch(err){error(err)}});
 document.querySelector('.close').onclick=()=>dialog.close();
-document.querySelector('#example').onclick=()=>{guest=false;example=true;list={name:'Айгерим',occasion:'День рождения',date:'14 марта',wishes:[{name:'Наушники',link:''},{name:'Ручная кофемолка',link:''},{name:'Ароматная свеча',link:''}]};render();dialog.showModal()};
-function encode(data){return btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(data)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
-function decode(value){const bytes=Uint8Array.from(atob(value.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));const data=JSON.parse(new TextDecoder().decode(bytes));if(!data||typeof data.name!=='string'||!Array.isArray(data.wishes)||data.wishes.length>200)throw Error('invalid');return {name:data.name.slice(0,50),occasion:String(data.occasion||'').slice(0,50),date:String(data.date||'').slice(0,50),wishes:data.wishes.filter(w=>w&&typeof w.name==='string').map(w=>({name:w.name.slice(0,120),link:typeof w.link==='string'?w.link.slice(0,2048):''}))}}
-shareButton.onclick=async()=>{const url=new URL(location.href);url.hash='list='+encode(list);try{await navigator.clipboard.writeText(url.href);shareResult.textContent='Ссылка скопирована. Отправь её друзьям.'}catch{shareResult.replaceChildren();const label=document.createElement('span');label.textContent='Скопируй ссылку: ';const input=document.createElement('input');input.value=url.href;input.readOnly=true;input.onclick=()=>input.select();shareResult.append(label,input);input.select()}};
-const saved=localStorage.getItem('wishes-list');if(saved){try{const stored=JSON.parse(saved);const link=document.createElement('button');link.type='button';link.className='plain-link';link.textContent='Открыть мой список ↗';link.onclick=()=>{list=stored;guest=false;example=false;render();dialog.showModal()};document.querySelector('.create-footer').prepend(link)}catch{}}
-if(location.hash.startsWith('#list=')){try{list=decode(location.hash.slice(6));guest=true;render();dialog.showModal()}catch{console.warn('Некорректная ссылка на список')}}
+document.querySelector('#example').onclick=()=>{guest=true;example=true;list={name:'Айгерим',occasion:'День рождения',date:'14 марта',wishes:[{name:'Наушники'},{name:'Ручная кофемолка'},{name:'Ароматная свеча'}]};render();shareResult.textContent='Пример списка';dialog.showModal()};
+async function copy(text){try{await navigator.clipboard.writeText(text);shareResult.textContent='Ссылка скопирована.'}catch{shareResult.replaceChildren();const input=document.createElement('input');input.value=text;input.readOnly=true;shareResult.append(input);input.select()}}
+function link(edit){const u=new URL(location.href);u.search='';u.hash=edit?`edit=${list.id}.${owner}`:`list=${list.id}`;return u.href}
+document.querySelector('#copy-list').onclick=()=>{if(example){shareResult.textContent='Создайте свой список, чтобы получить ссылку.';return}copy(link(false))};
+document.querySelector('#copy-owner').onclick=()=>copy(link(true));
+function addSaved(){const saved=localStorage.getItem('wishes-owner');if(!saved)return;try{const stored=JSON.parse(saved);const b=document.createElement('button');b.type='button';b.className='plain-link';b.textContent='Открыть мой список ↗';b.onclick=async()=>{try{owner=stored.owner;list={id:stored.id};guest=false;example=false;await refresh();dialog.showModal()}catch(e){alert(e.message)}};document.querySelector('.create-footer').prepend(b)}catch{}}
+addSaved();
+(async()=>{const hash=location.hash;const match=hash.match(/^#(list|edit)=([0-9a-f-]{36})(?:\.([0-9a-f]{64}))?$/i);if(!match)return;try{list={id:match[2]};guest=match[1]==='list';owner=match[3]||null;if(!guest&&!owner)throw new Error('Некорректная ссылка');example=false;await refresh();dialog.showModal()}catch(e){alert(e.message)}})();
