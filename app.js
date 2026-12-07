@@ -11,7 +11,11 @@ createForm.addEventListener('submit',async e=>{e.preventDefault();const data=new
 wishForm.addEventListener('submit',async e=>{e.preventDefault();const d=new FormData(wishForm),title=d.get('wish').trim();if(!title)return;try{await rpc('wishes_add',{p_id:list.id,p_owner:owner,p_title:title,p_link:d.get('link').trim()});wishForm.reset();await refresh()}catch(err){error(err)}});
 document.querySelector('.close').onclick=()=>dialog.close();
 document.querySelector('#example').onclick=()=>{guest=true;example=true;list={name:'Айгерим',occasion:'День рождения',date:'14 марта',wishes:[{name:'Наушники'},{name:'Ручная кофемолка'},{name:'Ароматная свеча'}]};render();shareResult.textContent='Пример списка';dialog.showModal()};
-async function copy(text){try{await navigator.clipboard.writeText(text);shareResult.textContent='Ссылка скопирована.'}catch{shareResult.replaceChildren();const input=document.createElement('input');input.value=text;input.readOnly=true;shareResult.append(input);input.select()}}
+async function copy(text){
+ try{if(navigator.clipboard && window.isSecureContext){await navigator.clipboard.writeText(text);shareResult.textContent='Ссылка скопирована.';return}}catch{}
+ const input=document.createElement('textarea');input.value=text;input.setAttribute('aria-label','Ссылка для копирования');input.readOnly=true;input.style.width='100%';input.rows=3;shareResult.replaceChildren();const label=document.createElement('span');label.textContent='Выделите и скопируйте ссылку вручную:';shareResult.append(label,input);input.focus();input.select();
+ try{if(document.execCommand('copy')){shareResult.textContent='Ссылка скопирована.'}}catch{}
+}
 function link(edit){const u=new URL(location.href);u.search='';u.hash=edit?`edit=${list.id}.${owner}`:`list=${list.id}`;return u.href}
 document.querySelector('#copy-list').onclick=()=>{if(example){shareResult.textContent='Создайте свой список, чтобы получить ссылку.';return}copy(link(false))};
 document.querySelector('#copy-owner').onclick=()=>copy(link(true));
